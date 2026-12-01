@@ -105,7 +105,7 @@ git clone https://github.com/sunghyunglee/product-review-ai-service.git ~/produc
 ```bash
 cd ~/product-review-ai-service/backend
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # 개발 도구 포함 (배포용은 requirements.txt)
 python manage.py migrate
 python manage.py runserver
 ```
