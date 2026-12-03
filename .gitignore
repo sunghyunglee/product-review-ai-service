@@ -38,3 +38,7 @@ Thumbs.db
 *.bin
 *.onnx
 *.safetensors
+
+# local DB backups
+backend/backup_data.json
+backend/*.backup
