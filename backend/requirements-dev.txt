@@ -1,3 +1,0 @@
-# 개발용 도구 (로컬 개발 환경에서만 설치)
--r requirements.txt
-pre-commit==4.7.0

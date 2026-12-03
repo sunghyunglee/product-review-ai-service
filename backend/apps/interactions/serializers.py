@@ -1,10 +1,6 @@
 from rest_framework import serializers
-from .models import (
-    ReviewLike,
-    ReviewBookmark,
-    ReviewComment,
-    ReviewReport,
-)
+
+from .models import ReviewBookmark, ReviewComment, ReviewLike, ReviewReport
 
 
 # 좋아요 Serializer
@@ -25,8 +21,8 @@ class ReviewLikeSerializer(serializers.ModelSerializer):
         model = ReviewLike
         fields = [
             "id",
-            "user",       # FK (입력 검증 대상)
-            "review",     # FK (입력 검증 대상)
+            "user",  # FK (입력 검증 대상)
+            "review",  # FK (입력 검증 대상)
             "created_at",
         ]
 
@@ -71,7 +67,7 @@ class ReviewCommentSerializer(serializers.ModelSerializer):
             "id",
             "user",
             "review",
-            "content",   # 입력 데이터 (검증 대상)
+            "content",  # 입력 데이터 (검증 대상)
             "created_at",
         ]
 
@@ -96,7 +92,6 @@ class ReviewReportSerializer(serializers.ModelSerializer):
             "id",
             "user",
             "review",
-            "reason",   # 입력 데이터 (검증 대상)
+            "reason",  # 입력 데이터 (검증 대상)
             "created_at",
         ]
-        
