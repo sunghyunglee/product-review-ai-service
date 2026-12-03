@@ -1,27 +1,21 @@
 # DRF ViewSet
 # → list, create 같은 API 기능을 클래스 단위로 묶어서 관리
-from rest_framework.viewsets import ViewSet
-
-# API 응답을 JSON 형태로 반환
-from rest_framework.response import Response
-
 # 현재 코드에서는 사용하지 않음
 # retrieve, update, destroy를 만들 때 주로 사용
 from django.shortcuts import get_object_or_404
 
+# API 응답을 JSON 형태로 반환
+from rest_framework.response import Response
+from rest_framework.viewsets import ViewSet
+
 # 리뷰 상호작용 관련 모델
-from .models import (
-    ReviewLike,
-    ReviewBookmark,
-    ReviewComment,
-    ReviewReport,
-)
+from .models import ReviewBookmark, ReviewComment, ReviewLike, ReviewReport
 
 # 각 모델을 JSON으로 변환하고 입력값을 검증하는 Serializer
 from .serializers import (
-    ReviewLikeSerializer,
     ReviewBookmarkSerializer,
     ReviewCommentSerializer,
+    ReviewLikeSerializer,
     ReviewReportSerializer,
 )
 
