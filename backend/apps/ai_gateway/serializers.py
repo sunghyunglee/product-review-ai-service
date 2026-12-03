@@ -8,8 +8,4 @@ class SentimentRequestSerializer(serializers.Serializer):
 class SentimentResponseSerializer(serializers.Serializer):
     sentiment = serializers.CharField()
     confidence = serializers.FloatField()
-    keywords = serializers.ListField(
-        child=serializers.CharField(),
-        required=False
-    )
-    
+    keywords = serializers.ListField(child=serializers.CharField(), required=False)

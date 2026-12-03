@@ -1,142 +1,149 @@
-# DRF ViewSet (CRUD API 묶음)
-from rest_framework.viewsets import ViewSet
-
-# JSON 응답 반환
-from rest_framework.response import Response
-
-# 객체 없을 경우 404 자동 반환
+from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
+from rest_framework import generics, permissions, status, viewsets
+from rest_framework.exceptions import ValidationError
+from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
-# Review 모델 (DB 테이블)
-from .models import Review
-
-# Review 데이터를 JSON으로 변환하는 Serializer
-from .serializers import ReviewSerializer
+from .models import Review, ReviewImage
+from .serializers import ReviewAISerializer, ReviewImageSerializer, ReviewSerializer
 
 
-class ReviewViewSet(ViewSet):
+class ReviewViewSet(viewsets.ModelViewSet):
     """
-    Review CRUD API
+    리뷰 CRUD API
 
-    - list     : 리뷰 목록 조회 (GET /reviews/)
-    - retrieve : 리뷰 상세 조회 (GET /reviews/{id}/)
-    - create   : 리뷰 생성 (POST /reviews/)
-    - update   : 리뷰 수정 (PUT /reviews/{id}/)
-    - destroy  : 리뷰 삭제 (DELETE /reviews/{id}/)
+    지원 기능
+    - GET    /api/reviews/                : 리뷰 목록
+    - GET    /api/reviews/?product=1      : 특정 상품 리뷰 목록
+    - GET    /api/reviews/<id>/           : 리뷰 상세
+    - POST   /api/reviews/                : 리뷰 생성
+    - PATCH  /api/reviews/<id>/           : 리뷰 수정
+    - DELETE /api/reviews/<id>/           : 리뷰 삭제
     """
 
-    def list(self, request):
+    serializer_class = ReviewSerializer
+    parser_classes = [MultiPartParser, FormParser]
+
+    def get_permissions(self):
         """
-        리뷰 목록 조회 API
-
-        흐름:
-        1. DB에서 모든 리뷰 조회
-        2. Serializer로 변환
-        3. Response 반환
+        조회는 누구나 가능,
+        생성/수정/삭제는 로그인 사용자만 가능하게 설정
         """
+        if self.action in ["list", "retrieve"]:
+            permission_classes = [permissions.AllowAny]
+        else:
+            permission_classes = [permissions.IsAuthenticated]
+        return [permission() for permission in permission_classes]
 
-        # 1️⃣ 모든 리뷰 조회
-        reviews = Review.objects.all().order_by("-id")
-
-        # 2️⃣ 여러 개 데이터 → many=True
-        serializer = ReviewSerializer(reviews, many=True)
-
-        # 3️⃣ JSON 응답 반환
-        return Response(serializer.data)
-
-
-    def retrieve(self, request, pk=None):
+    def get_queryset(self):
         """
-        리뷰 상세 조회 API
-
-        흐름:
-        4. pk로 리뷰 조회
-        5. 없으면 404
-        6. Serializer 변환
-        7. Response 반환
+        기본적으로 공개 리뷰만 조회하고,
+        product 쿼리파라미터가 있으면 해당 상품 리뷰만 필터링합니다.
         """
+        queryset = (
+            Review.objects.select_related("user", "product", "ai_result")
+            .prefetch_related("images")
+            .filter(is_public=True)
+            .order_by("-created_at")
+        )
 
-        # 1️⃣ 특정 리뷰 조회
-        review = get_object_or_404(Review, pk=pk)
+        product_id = self.request.query_params.get("product")
+        if product_id:
+            queryset = queryset.filter(product_id=product_id)
 
-        # 2️⃣ 단일 객체 변환
-        serializer = ReviewSerializer(review)
+        return queryset
 
-        # 3️⃣ JSON 응답 반환
-        return Response(serializer.data)
-
-
-    def create(self, request):
+    def perform_create(self, serializer):
         """
-        리뷰 생성 API
-
-        흐름:
-        8. 요청 데이터 받기
-        9. Serializer 검증
-        10. 유효하면 DB 저장
-        11. 결과 반환
+        로그인 사용자의 리뷰를 저장합니다.
         """
+        if self.request.user.is_authenticated:
+            serializer.save(user=self.request.user, is_public=True)
+        else:
+            raise ValidationError("리뷰 작성은 로그인 후 가능합니다.")
 
-        # 1️⃣ 요청 데이터 → Serializer
-        serializer = ReviewSerializer(data=request.data)
-
-        # 2️⃣ 유효성 검사
-        if serializer.is_valid():
-
-            # 3️⃣ DB 저장
-            serializer.save()
-
-            # 4️⃣ 생성된 데이터 반환
-            return Response(serializer.data)
-
-        # ❌ 검증 실패
-        return Response(serializer.errors)
-
-
-    def update(self, request, pk=None):
+    def destroy(self, request, *args, **kwargs):
         """
-        리뷰 수정 API
-
-        흐름:
-        12. 기존 리뷰 조회
-        13. 요청 데이터로 덮어쓰기
-        14. 검증 후 저장
-        15. 수정된 데이터 반환
+        삭제 응답 메시지 커스텀
         """
-
-        # 1️⃣ 수정 대상 조회
-        review = get_object_or_404(Review, pk=pk)
-
-        # 2️⃣ 기존 객체 + 요청 데이터 전달
-        serializer = ReviewSerializer(review, data=request.data)
-
-        # 3️⃣ 유효성 검사
-        if serializer.is_valid():
-
-            # 4️⃣ 업데이트 저장
-            serializer.save()
-
-            return Response(serializer.data, status=201)
-
-        # ❌ 검증 실패
-        return Response(serializer.errors)
+        instance = self.get_object()
+        self.perform_destroy(instance)
+        return Response({"message": "deleted"}, status=status.HTTP_200_OK)
 
 
-    def destroy(self, request, pk=None):
-        """
-        리뷰 삭제 API
+class MyReviewListAPIView(generics.ListAPIView):
+    """
+    내 리뷰 목록
+    GET /api/reviews/my/
+    """
 
-        흐름:
-        16. 삭제 대상 조회
-        17. DB에서 삭제
-        18. 응답 반환
-        """
+    serializer_class = ReviewSerializer
+    permission_classes = [permissions.IsAuthenticated]
 
-        # 1️⃣ 삭제 대상 조회
-        review = get_object_or_404(Review, pk=pk)
+    def get_queryset(self):
+        return (
+            Review.objects.select_related("user", "product", "ai_result")
+            .prefetch_related("images")
+            .filter(user=self.request.user)
+            .order_by("-created_at")
+        )
 
-        # 2️⃣ 삭제
-        review.delete()
 
-        # 3️⃣ 삭제 완료 응답
-        return Response({"message": "deleted"})
+class ReviewImageUploadAPIView(APIView):
+    """
+    특정 리뷰에 이미지 추가 업로드
+    POST /api/reviews/<review_id>/images/
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request, review_id):
+        review = get_object_or_404(Review, id=review_id)
+
+        # 본인 리뷰에만 이미지 추가 가능
+        if review.user != request.user:
+            return Response(
+                {"detail": "본인 리뷰에만 이미지를 추가할 수 있습니다."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        files = request.FILES.getlist("uploaded_images")
+
+        if not files:
+            return Response(
+                {"detail": "업로드할 이미지가 없습니다."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        created_images = []
+        for file in files:
+            image = ReviewImage.objects.create(review=review, image=file)
+            created_images.append(image)
+
+        serializer = ReviewImageSerializer(created_images, many=True)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+class ReviewAIResultAPIView(APIView):
+    """
+    특정 리뷰의 AI 분석 결과 조회
+    GET /api/reviews/<review_id>/ai/
+    """
+
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request, review_id):
+        review = get_object_or_404(
+            Review.objects.select_related("ai_result"), id=review_id
+        )
+
+        if not hasattr(review, "ai_result"):
+            return Response(
+                {"detail": "AI 분석 결과가 없습니다."}, status=status.HTTP_404_NOT_FOUND
+            )
+
+        serializer = ReviewAISerializer(review.ai_result)
+        return Response(serializer.data, status=status.HTTP_200_OK)
